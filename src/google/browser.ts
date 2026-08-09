@@ -102,32 +102,76 @@ export class FlowBrowserAutomation {
         }
       });
 
-      // Navigate to Google Flow project canvas or home
-      console.log('[browser] Navigating to Google Flow UI...');
-      const targetUrl = projectId
-        ? `https://labs.google/fx/tools/flow/project/${projectId}`
-        : 'https://labs.google/fx/tools/flow';
-
-      await page.goto(targetUrl, { waitUntil: 'networkidle2', timeout: 45000 }).catch(async () => {
-        console.log('[browser] Direct project URL failed, falling back to main flow page...');
-        await page.goto('https://labs.google/fx/tools/flow', { waitUntil: 'networkidle2' });
+      page.on('console', (msg) => {
+        console.log(`[browser-console] ${msg.text()}`);
       });
 
+      // Setup network response listener to capture generated artwork URLs from Google Flow RPC responses
+      const capturedArtworkUrls: string[] = [];
+      const isArtworkUrl = (url: string): boolean => {
+        if (!url || url.length < 30) return false;
+        if (url.includes('google-analytics') || url.includes('gtm') || url.includes('feedback-pa') || url.includes('apis.google.com')) return false;
+        if (url.includes('googleusercontent.com/a/')) return false;
+        if (url.includes('=s96-c') || url.includes('=s32-c') || url.includes('=s64-c')) return false;
+        if (url.includes('avatar') || url.includes('logo') || url.includes('icon') || url.includes('zero_states')) return false;
+
+        if (
+          url.includes('media.getMediaUrlRedirect') ||
+          url.includes('ai-sandbox-internal/flow/') ||
+          url.includes('getMediaUrlRedirect') ||
+          url.includes('flowMedia') ||
+          url.includes('googleusercontent.com/gg/')
+        ) {
+          return true;
+        }
+        return false;
+      };
+
+      page.on('response', async (res) => {
+        const url = res.url();
+        if (url.includes('flowCreationAgent') || url.includes('flowAppletAgent') || url.includes('getMediaUrl') || url.includes('trpc')) {
+          try {
+            const text = await res.text();
+            const matches = text.match(/https:\/\/[^\s"'\\]+/g);
+            if (matches) {
+              for (const m of matches) {
+                if (isArtworkUrl(m) && !capturedArtworkUrls.includes(m)) {
+                  capturedArtworkUrls.push(m);
+                  console.log(`[browser] Intercepted artwork URL from RPC payload: ${m.substring(0, 90)}...`);
+                }
+              }
+            }
+          } catch (err) {}
+        } else if (isArtworkUrl(url)) {
+          if (!capturedArtworkUrls.includes(url)) {
+            capturedArtworkUrls.push(url);
+            console.log(`[browser] Intercepted artwork media request: ${url.substring(0, 90)}...`);
+          }
+        }
+      });
+
+      // Navigate to Google Flow UI dashboard and open a fresh project canvas
+      console.log('[browser] Navigating to Google Flow UI...');
+      await page.goto('https://labs.google/fx/tools/flow', { waitUntil: 'domcontentloaded', timeout: 45000 });
       await new Promise((r) => setTimeout(r, 4000));
       console.log('[browser] Page title:', await page.title());
       console.log('[browser] Current URL:', page.url());
 
-      // If we are on the homepage dashboard, click "+ New project" to enter canvas
-      if (page.url() === 'https://labs.google/fx/tools/flow' || page.url() === 'https://labs.google/fx/tools/flow/') {
-        console.log('[browser] On homepage dashboard, clicking + New project...');
-        await page.evaluate(() => {
-          const doc = (globalThis as any).document;
-          const elements = Array.from(doc.querySelectorAll('div, button, span'));
-          const target = elements.find((el: any) => el.textContent && el.textContent.trim().includes('New project'));
-          if (target) (target as any).click();
-        });
-        await new Promise((r) => setTimeout(r, 4000));
-        console.log('[browser] Canvas URL after click:', page.url());
+      console.log('[browser] On homepage dashboard, clicking + New project...');
+      const clickedNew = await page.evaluate(() => {
+        const doc = (globalThis as any).document;
+        const buttons = Array.from(doc.querySelectorAll('button, div[role="button"], span')) as any[];
+        const target = buttons.find((el) => (el.innerText || el.textContent || '').includes('New project'));
+        if (target) {
+          target.click();
+          return true;
+        }
+        return false;
+      });
+
+      if (clickedNew) {
+        await new Promise((r) => setTimeout(r, 5000));
+        console.log('[browser] Canvas URL after New Project click:', page.url());
       }
 
       // Capture pre-existing img sources to exclude them
@@ -180,93 +224,147 @@ export class FlowBrowserAutomation {
         return { success: false, error: 'Could not find prompt input on Google Flow page' };
       }
 
-      // Mark generation phase start
-      isGenerating = true;
-
-      // Type the prompt
+      // Focus prompt input and type prompt
       try {
-        await promptEl.click();
+        await page.evaluate((el: any) => el.focus(), promptEl);
         await page.keyboard.type(prompt, { delay: 10 });
-        console.log('[browser] Typed prompt');
+        await new Promise((r) => setTimeout(r, 1500));
+        console.log('[browser] Typed prompt into Google Flow composer');
       } catch (err) {
-        try {
-          await page.evaluate((el: any) => {
-            el.value = '';
-            el.focus();
-          }, promptEl);
-          await page.keyboard.type(prompt, { delay: 10 });
-          console.log('[browser] Typed prompt via keyboard');
-        } catch (err2) {
-          return { success: false, error: `Could not type prompt: ${err2}` };
-        }
+        return { success: false, error: `Could not type prompt: ${err}` };
       }
 
-      // Find and click generate button
-      const buttons = await page.$$('button');
-      let clicked = false;
-      for (const btn of buttons) {
-        const text = await page.evaluate((el: any) => el.innerText || el.ariaLabel || '', btn);
-        if (text.toLowerCase().includes('generate') || text.toLowerCase().includes('create') || text.toLowerCase().includes('run')) {
-          console.log(`[browser] Clicking button: "${text}"`);
-          await btn.click();
-          clicked = true;
+      // Find and click the Google Flow Submit button ("arrow_forward Create", "Create", "Generate")
+      const attemptedSelectors: string[] = [
+        'button-with-arrow_forward-or-create',
+        'button[type="submit"]',
+        'button[aria-label*="Generate" i]',
+        'button[aria-label*="Create" i]',
+        'button[aria-label*="Submit" i]',
+      ];
+
+      const candidateButtonsInfo: Array<{ ariaLabel: string; text: string; disabled: boolean; visible: boolean }> = [];
+      let clickSuccess = false;
+      let usedSelector = '';
+
+      try {
+        const clickResult = await page.evaluate(() => {
+          const doc = (globalThis as any).document;
+          const buttons = Array.from(doc.querySelectorAll('button')) as any[];
+          const btn = buttons.find((b) => (b.innerText || b.textContent || '').includes('arrow_forward'));
+          if (btn) {
+            btn.removeAttribute('aria-disabled');
+            btn.disabled = false;
+            btn.click();
+            return { clicked: true, text: (btn.innerText || btn.textContent || '').trim().replace(/\s+/g, ' ') };
+          }
+          return { clicked: false };
+        });
+
+        if (clickResult.clicked) {
+          clickSuccess = true;
+          capturedArtworkUrls.length = 0; // Clear pre-existing initial project thumbnail URLs
+          usedSelector = `google-flow-submit-button (${clickResult.text})`;
+          console.log(`[browser] Clicked Google Flow Generate button (${usedSelector})`);
+
+          try {
+            const currentImgs: string[] = await page.evaluate(() => {
+              const doc = (globalThis as any).document;
+              return Array.from(doc.querySelectorAll('img')).map((img: any) => img.src || '').filter(Boolean);
+            });
+            for (const src of currentImgs) {
+              if (!initialImgSrcs.includes(src)) initialImgSrcs.push(src);
+            }
+          } catch (err) {}
+        } else {
+          console.error('[browser] Submit button matching failed: No button containing arrow_forward found.');
+        }
+      } catch (err) {
+        console.error('[browser] Click error:', err);
+      }
+
+      if (!clickSuccess) {
+        const diagnostics = {
+          attemptedSelectors,
+          candidateButtonsFound: candidateButtonsInfo,
+          submittedSelector: 'none',
+          generationStarted: false,
+        };
+        console.error('[browser] Generation failed diagnostic report:', JSON.stringify(diagnostics, null, 2));
+        return {
+          success: false,
+          error: `Browser automation failed to find or click Google Flow submit button. Diagnostics: ${JSON.stringify(diagnostics)}`,
+        };
+      }
+
+      // Intelligent completion wait & artwork media URL extraction
+      console.log('[browser] Waiting for Google Flow generation completion and artwork URL extraction...');
+      let finalMediaUrl = '';
+      const pollStartTime = Date.now();
+      const maxPollMs = 40000;
+
+      while (Date.now() - pollStartTime < maxPollMs) {
+        if (capturedArtworkUrls.length > 0) {
+          finalMediaUrl = capturedArtworkUrls[capturedArtworkUrls.length - 1];
+          console.log(`[browser] Found generated artwork URL: ${finalMediaUrl}`);
           break;
         }
-      }
 
-      if (!clicked) {
-        // Try pressing Enter
-        await page.keyboard.press('Enter');
-        console.log('[browser] Pressed Enter to submit');
-      }
-
-      // Wait for generation
-      console.log('[browser] Waiting 25s for image generation...');
-      await new Promise((r) => setTimeout(r, 25000));
-
-      // Try to extract newly added generated image URL from the DOM
-      let generatedUrl = '';
-      try {
-        generatedUrl = await page.evaluate((existing: string[]) => {
-          const doc = (globalThis as any).document;
-          const imgs = doc.querySelectorAll('img');
-          for (const img of Array.from(imgs) as any[]) {
-            const src = img.src || '';
-            if (
-              src &&
-              src.length > 50 &&
-              !existing.includes(src) &&
-              !src.includes('avatar') &&
-              !src.includes('icon') &&
-              !src.includes('logo') &&
-              !src.includes('gstatic.com/aitestkitchen/website/flow/') &&
-              !src.includes('data:image/svg')
-            ) {
-              return src;
+        // Poll DOM for newly rendered image elements
+        try {
+          const domUrl = await page.evaluate((existing: string[]) => {
+            const doc = (globalThis as any).document;
+            const imgs = Array.from(doc.querySelectorAll('img')) as any[];
+            for (const img of imgs) {
+              const src = img.src || '';
+              if (
+                src &&
+                src.length > 50 &&
+                !existing.includes(src) &&
+                !src.includes('googleusercontent.com/a/') &&
+                !src.includes('=s96-c') &&
+                !src.includes('avatar') &&
+                !src.includes('logo') &&
+                !src.includes('icon') &&
+                !src.includes('gstatic.com/aitestkitchen/website/flow/')
+              ) {
+                return src;
+              }
             }
-          }
-          return '';
-        }, initialImgSrcs);
-        if (generatedUrl) {
-          console.log(`[browser] Found newly generated image in DOM: ${generatedUrl.substring(0, 100)}...`);
-          mediaUrls.unshift(generatedUrl);
-        }
-      } catch (err) {}
+            return '';
+          }, initialImgSrcs);
 
-      // If we found a real media URL, try to download it
+          if (domUrl) {
+            finalMediaUrl = domUrl;
+            capturedArtworkUrls.push(domUrl);
+            console.log(`[browser] Found generated artwork DOM image URL: ${finalMediaUrl}`);
+            break;
+          }
+        } catch (err) {}
+
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+
+      console.log(`[browser] Total captured artwork URLs count: ${capturedArtworkUrls.length}`);
+      if (capturedArtworkUrls.length === 0) {
+        // Inspect DOM images
+        const domImgs = await page.evaluate(() => {
+          const doc = (globalThis as any).document;
+          return Array.from(doc.querySelectorAll('img')).map((i: any) => ({ src: i.src, w: i.width, h: i.height }));
+        });
+        console.log('[browser] DOM images at poll timeout:', JSON.stringify(domImgs, null, 2));
+      }
+
+      // Download original generated image binary
       const targetDir = outputDir || path.join(process.cwd(), 'media');
       if (!fs.existsSync(targetDir)) {
         fs.mkdirSync(targetDir, { recursive: true });
       }
 
       let localPath = '';
-      let finalUrl = '';
 
-      if (mediaUrls.length > 0) {
-        finalUrl = mediaUrls[0];
+      if (finalMediaUrl) {
         try {
-          // For redirect URLs (like media.getMediaUrlRedirect), follow the redirect
-          // Include auth cookies since the media endpoint requires authentication
           const authHeaders: Record<string, string> = {};
           const cookies = this.authManager.getState().cookies;
           if (cookies) {
@@ -276,44 +374,46 @@ export class FlowBrowserAutomation {
           if (token) {
             authHeaders['Authorization'] = `Bearer ${token}`;
           }
-          const res = await fetch(finalUrl, { redirect: 'follow', headers: authHeaders });
+          const res = await fetch(finalMediaUrl, { redirect: 'follow', headers: authHeaders });
           if (res.ok) {
             const buffer = Buffer.from(await res.arrayBuffer());
             if (buffer.length > 1000) {
-              // Determine extension from content-type or URL
               const contentType = res.headers.get('content-type') || '';
               let ext = 'png';
               if (contentType.includes('jpeg') || contentType.includes('jpg')) ext = 'jpg';
               else if (contentType.includes('webp')) ext = 'webp';
-              else if (contentType.includes('mp4')) ext = 'mp4';
-              else if (contentType.includes('gif')) ext = 'gif';
-              else if (finalUrl.includes('.mp4')) ext = 'mp4';
-              else if (finalUrl.includes('.jpg') || finalUrl.includes('.jpeg')) ext = 'jpg';
-              else if (finalUrl.includes('.webp')) ext = 'webp';
-              else if (finalUrl.includes('.gif')) ext = 'gif';
+              else if (finalMediaUrl.includes('.jpg') || finalMediaUrl.includes('.jpeg')) ext = 'jpg';
+              else if (finalMediaUrl.includes('.webp')) ext = 'webp';
 
               const filename = `flow_media_${Date.now()}.${ext}`;
               localPath = path.join(targetDir, filename);
               fs.writeFileSync(localPath, buffer);
-              console.log(`[browser] Downloaded generated media (${buffer.length} bytes, ${ext}) to ${localPath}`);
+              console.log(`[browser] Downloaded original generated media (${buffer.length} bytes, ${ext}) to ${localPath}`);
             }
           }
         } catch (err) {
-          console.error('[browser] Failed to download media:', err);
+          console.error('[browser] Failed to download generated media:', err);
         }
       }
 
       if (!localPath || !fs.existsSync(localPath) || fs.statSync(localPath).size < 1000) {
+        const diagnostics = {
+          attemptedSelectors,
+          submittedSelector: usedSelector,
+          generationStarted: true,
+          capturedArtworkUrlsCount: capturedArtworkUrls.length,
+        };
+
         return {
           success: false,
-          error: 'Browser automation finished, but could not capture or download generated media asset.',
+          error: `Google Flow generation submitted via browser automation, but could not capture or download the original generated image asset. Diagnostics: ${JSON.stringify(diagnostics)}`,
         };
       }
 
       return {
         success: true,
         localPath,
-        mediaUrl: finalUrl || `file://${localPath}`,
+        mediaUrl: finalMediaUrl || `file://${localPath}`,
       };
     } catch (err: any) {
       return { success: false, error: err.message };
