@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+
+# Environment and credentials
+.env
+*.env
+auth.json
+
+# Generated media
+media/*
+!media/.gitkeep
+
+# Temp / scratch files
+scratch/
+*.log
+
+# OS metadata
+.DS_Store
+Thumbs.db
