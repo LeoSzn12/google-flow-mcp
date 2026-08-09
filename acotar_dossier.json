@@ -1,0 +1,28 @@
+{
+  "title": "A Court of Thorns and Roses (ACOTAR) Visual Dossier",
+  "world": "Prythian - The Night Court & Velaris (The City of Starlight)",
+  "characters": [
+    {
+      "name": "Feyre Archeron",
+      "role": "High Lady of the Night Court",
+      "appearance": "Stunning young woman with long golden-brown hair, piercing blue-grey eyes, luminous skin. Wears dark midnight-blue velvet gowns with silver star embroidery or sleek dark leather court attire. Left arm adorned with intricate dark swirling Night Court tattoos extending from finger joints to shoulder.",
+      "magic_aura": "Ethereal starlight and dark shadow mist around hands, water and fire elemental sparks."
+    },
+    {
+      "name": "Rhysand",
+      "role": "High Lord of the Night Court",
+      "appearance": "Incredibly handsome demigod male with short blue-black hair, striking violet eyes flecked with starlight, tan golden skin. Magnificent large black feathered/shadowy wings spanning behind him. Wears sleek black leather armor or regal midnight-black robes with silver trim.",
+      "magic_aura": "Swirling dark night shadows, starlight particles, intimidating high lord presence."
+    }
+  ],
+  "environments": [
+    {
+      "name": "Velaris - City of Starlight",
+      "setting": "Picturesque city nestled in a mountain valley along the glistening Sidra river. White stone buildings with cobalt-blue roofs, glowing lanterns, cobblestone streets, and a sky filled with bright constellations and shooting stars during Starfall."
+    },
+    {
+      "name": "The House of Wind",
+      "setting": "Grand cliffside palace overlooking Velaris, open-air marble terraces, starry night sky overhead, sheer curtains blowing in the breeze."
+    }
+  ]
+}

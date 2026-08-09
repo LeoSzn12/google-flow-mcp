@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Google Flow Pro Studio & Cinematic Book Trailer Studio</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- Ambient Glow Background -->
+  <div class="ambient-glow-1"></div>
+  <div class="ambient-glow-2"></div>
+
+  <div class="dashboard-container">
+    
+    <!-- Header Telemetry Bar -->
+    <header class="glass-panel">
+      <div class="brand-section">
+        <div class="logo-badge">🎬</div>
+        <div class="brand-title">
+          <h1>Google Flow Studio Pro</h1>
+          <p>Viral Book Trailer & Multi-Model Engine</p>
+        </div>
+      </div>
+      <div class="header-telemetry">
+        <div class="telemetry-chip">
+          <div class="pulse-dot"></div>
+          <span id="statusText">Connected to Google Account</span>
+        </div>
+        <div class="telemetry-chip" style="background: rgba(99, 102, 241, 0.15); border-color: rgba(99, 102, 241, 0.3);">
+          <span>💳 Plan: <strong id="planText">PRO (200 Credits)</strong></span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <div class="nav-tabs">
+      <button class="tab-btn active" onclick="switchTab('trailer')">🎬 Cinematic Trailer Pipeline</button>
+      <button class="tab-btn" onclick="switchTab('studio')">✨ Command Studio</button>
+      <button class="tab-btn" onclick="switchTab('gallery')">🖼️ Showcase Gallery</button>
+      <button class="tab-btn" onclick="switchTab('dossiers')">📚 Dossiers</button>
+    </div>
+
+    <!-- TAB 1: TRAILER PIPELINE (NEW!) -->
+    <div id="trailer-tab" class="tab-content active">
+      <div class="glass-panel" style="padding: 28px;">
+        <div class="section-header">
+          <h2>Viral Book Trailer Studio (30-45 Seconds)</h2>
+          <span style="font-size: 0.85rem; color: var(--text-muted);">Step 1: Generate Storyboard & Hook → Step 2: Human Approval → Step 3: Render Veo 3.1 Videos</span>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 360px 1fr; gap: 24px;">
+          
+          <!-- Script Generator Controls -->
+          <div>
+            <div class="form-group">
+              <label for="trailerBookTitle">Book Title</label>
+              <input type="text" id="trailerBookTitle" value="A Court of Wings and Ruin">
+            </div>
+
+            <div class="form-group">
+              <label for="trailerPlatform">Platform Optimization</label>
+              <select id="trailerPlatform">
+                <option value="tiktok">TikTok / Reels / Shorts (9:16 Vertical)</option>
+                <option value="cinematic">Cinematic YouTube Trailer (16:9 Widescreen)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="trailerDuration">Target Duration</label>
+              <select id="trailerDuration">
+                <option value="30">30 Seconds (5 Shots x 5s-10s)</option>
+                <option value="45">45 Seconds (7 Shots x 5s-10s)</option>
+              </select>
+            </div>
+
+            <button class="btn-gradient" onclick="generateTrailerScriptUI()">📝 Step 1: Generate Script & Storyboard Keyframes</button>
+          </div>
+
+          <!-- Storyboard Review & Approval Pipeline -->
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+              <h3>Storyboard & Voiceover Hook Review</h3>
+              <button class="btn-gradient" id="renderTrailerBtn" style="padding: 10px 20px; font-size: 0.9rem;" onclick="renderApprovedTrailerUI()" disabled>
+                🚀 Step 2: Approve & Render Veo 3.1 Videos
+              </button>
+            </div>
+
+            <div id="storyboardShotsContainer" style="display: flex; flex-direction: column; gap: 16px;">
+              <p style="color: var(--text-muted);">Click "Generate Script & Storyboard" to create your 30-45s viral book trailer storyboard!</p>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+
+    <!-- TAB 2: COMMAND STUDIO -->
+    <div id="studio-tab" class="tab-content">
+      <div class="studio-grid">
+        <div class="glass-panel" style="padding: 24px;">
+          <div class="section-header">
+            <h2>Command Studio</h2>
+          </div>
+          <form id="generateForm">
+            <div class="form-group">
+              <label for="prompt">Creative Prompt</label>
+              <textarea id="prompt" rows="4">Feyre Archeron High Lady of Night Court standing on a marble balcony overlooking Velaris at night during Starfall, photorealistic 8k artwork</textarea>
+            </div>
+            <div class="form-group">
+              <label for="generationType">Tool Action</label>
+              <select id="generationType">
+                <option value="generate_image">Image Generation (Nano Banana Pro)</option>
+                <option value="generate_video">Video Generation (Veo 3.1)</option>
+              </select>
+            </div>
+            <button type="submit" class="btn-gradient">🚀 Generate</button>
+          </form>
+        </div>
+        <div class="glass-panel" style="padding: 24px;">
+          <h2>Recent Grid</h2>
+          <div class="media-grid" id="studioGalleryGrid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: SHOWCASE GALLERY -->
+    <div id="gallery-tab" class="tab-content">
+      <div class="glass-panel" style="padding: 28px;">
+        <h2>Full Media Showcase Gallery</h2>
+        <div class="media-grid" id="fullGalleryGrid"></div>
+      </div>
+    </div>
+
+    <!-- TAB 4: DOSSIER MANAGER -->
+    <div id="dossiers-tab" class="tab-content">
+      <div class="glass-panel" style="padding: 28px;">
+        <h2>Worldbuilding & Character Dossiers</h2>
+        <p style="color: var(--text-muted);">Active Dossier: A Court of Wings and Ruin Dossier V2</p>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
