@@ -27,8 +27,8 @@ Generate high-fidelity images with Nano Banana / ImageFX, generate videos with G
 ### 1. Install Dependencies & Build
 
 ```bash
-git clone https://github.com/molkex/mcp-flow-google.git
-cd mcp-flow-google
+git clone https://github.com/LeoSzn12/google-flow-mcp.git
+cd google-flow-mcp
 npm install
 npm run build
 ```
